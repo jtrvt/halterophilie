@@ -1,0 +1,614 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Plateau d'haltérophilie</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;800&family=Barlow:wght@400;600&display=swap">
+<style>
+/* Plateau de compétition : tableau de marque, scène, commande unique */
+:root{--bg:#10151d;--panel:#1a2230;--line:#2d394b;--ink:#eef2f7;--muted:#96a3b6;--accent:#ffc629;--ok:#2fbf71;--ko:#e5484d;color-scheme:dark}
+body{background:var(--bg);color:var(--ink);font-family:Barlow,system-ui,sans-serif;font-size:15px}
+main{max-width:640px;margin:0 auto;padding-block:16px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:flex;flex-direction:column;gap:12px}
+h1,.big{font-family:'Barlow Condensed','Arial Narrow',sans-serif;font-weight:800;margin:0;text-transform:uppercase;letter-spacing:.02em}
+h1{font-size:30px;line-height:1}
+#board{display:grid;grid-template-columns:repeat(6,1fr);gap:4px;text-align:center}
+.group{grid-column:span 3;color:var(--muted);font-weight:600}
+.cell{background:var(--panel);border:2px solid transparent;padding:4px 0;font:600 20px 'Barlow Condensed',sans-serif;font-variant-numeric:tabular-nums}
+.cell.now{border-color:var(--accent)}.cell.ok{background:var(--ok);color:#06150d}.cell.ko{background:var(--ko);color:#fff;text-decoration:line-through}
+.stats{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;color:var(--muted)}.stats b{color:var(--ink)}
+canvas{width:100%;height:auto;background:var(--panel);display:block}
+#msg{text-align:center;min-height:44px;margin:0;font-weight:600}
+#gauge{position:relative;height:30px;background:var(--panel);border:1px solid var(--line)}
+#zone{position:absolute;top:0;bottom:0;background:var(--ok)}
+#cur{position:absolute;top:-4px;bottom:-4px;width:5px;margin-left:-2px;background:var(--accent)}
+.row{display:flex;gap:8px;align-items:stretch}
+button{font:800 22px 'Barlow Condensed',sans-serif;text-transform:uppercase;border:0;background:var(--line);color:var(--ink);min-height:56px;padding:0 14px;cursor:pointer;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+button:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+button:disabled{opacity:.35;cursor:default}
+.main{flex:1;background:var(--accent);color:#1a1400;min-width:0}
+[hidden]{display:none!important}
+section{display:flex;flex-direction:column;gap:12px}
+.opt{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.opt>span{width:100%;color:var(--muted);font-weight:600}
+.opt button{min-height:44px;font-size:18px;touch-action:manipulation}
+.opt button[aria-pressed=true]{outline:3px solid var(--accent);outline-offset:-3px}
+.opt .sw{width:44px;padding:0;border-radius:50%}
+input{font:600 18px Barlow,system-ui,sans-serif;background:var(--panel);color:var(--ink);border:1px solid var(--line);padding:10px;width:100%;box-sizing:border-box}
+.lv{display:grid;gap:4px}.lv div{display:flex;justify-content:space-between;gap:8px;background:var(--panel);padding:6px 10px}
+/* un lieu, une ambiance */
+body[data-place=house]{--bg:#2a1d1a;--panel:#3b2a25;--line:#5a423a;--muted:#d0b3a6;--accent:#ff9d5c}
+body[data-place=gym]{--bg:#121511;--panel:#1f261d;--line:#3a4731;--muted:#a7b59c;--accent:#b7e34a}
+body[data-place=comp]{--bg:#0a0c18;--panel:#171b35;--line:#313865;--muted:#a3a9d0;--accent:#ffc629}
+body{transition:background-color .3s}
+.col{flex-direction:column}
+#shop button{font-size:17px;text-align:left}
+#water[aria-pressed=true]{outline:3px solid var(--ok);outline-offset:-3px}
+#bwv{font-size:20px;min-width:64px;text-align:center}
+#reps button{flex:1}
+#energy{display:flex;align-items:center;gap:8px;color:var(--muted);font-weight:600}
+#energy meter{flex:1;height:16px;min-width:0}
+#weight{text-transform:none;flex:1;text-align:center;font-size:34px;align-self:center}
+</style>
+<style>body{margin:0}</style>
+</head>
+<body>
+<main>
+  <h1 id="h1">Plateau d'haltérophilie</h1>
+  <div id="compTop" hidden>
+    <div id="board"><div class="group">Arraché</div><div class="group">Épaulé-jeté</div></div>
+    <div class="stats"><span>Essai : <b id="title"></b></span><span>Total : <b id="total">–</b></span><span style="width:100%">Records (kg) : <b id="record"></b></span></div>
+  </div>
+  <canvas id="cv" width="560" height="400" aria-label="Votre athlète et sa barre"></canvas>
+  <p id="msg" aria-live="polite"></p>
+
+  <section id="create" hidden>
+    <input id="name" maxlength="16" placeholder="Prénom de votre athlète" aria-label="Prénom">
+    <div class="opt" id="o-sex"><span>Fille ou garçon</span></div>
+    <div class="opt" id="o-bw"><span>Poids de corps</span><button data-bw="-5">−5</button><button data-bw="-1">−1</button><b id="bwv"></b><button data-bw="1">+1</button><button data-bw="5">+5</button></div>
+    <div class="opt" id="o-skin"><span>Couleur de peau</span></div>
+    <div class="opt" id="o-style"><span>Coiffure</span></div>
+    <div class="opt" id="o-hair"><span>Couleur des cheveux</span></div>
+    <div class="opt" id="o-suit"><span>Couleur de la tenue</span></div>
+    <div class="row"><button class="main" id="save">Valider mon athlète</button></div>
+  </section>
+
+  <section id="home" hidden>
+    <div class="lv" id="levels"></div>
+    <div class="row"><button class="main" id="toGym">Salle d'entraînement</button></div>
+    <div class="row"><button class="main" id="toTest" hidden>Faire le test des maxis (J-4)</button></div>
+    <div class="row"><button class="main" id="toComp">Aller sur le plateau</button></div>
+    <div class="row"><button id="rest" style="flex:1">Rentrer à la maison</button></div>
+    <div class="row"><button id="edit" style="flex:1">Modifier le perso</button><button id="reset" style="flex:1">Recommencer à zéro</button></div>
+  </section>
+
+  <section id="house" hidden>
+    <div class="opt" id="evening"><span>Ce soir : choisissez 2 activités</span>
+      <button data-e="sleep">Se coucher tôt</button><button data-e="meal">Bien cuisiner</button><button data-e="friends">Voir les amis</button>
+      <button data-e="stretch">S'étirer</button><button data-e="video">Vidéos technique</button><button data-e="work">Petit boulot</button>
+      <button data-e="focus">Méditer</button><button data-e="bath">Bain chaud</button><button data-e="physio">Kiné (20 €)</button></div>
+    <div class="lv" id="effects"></div>
+    <div class="opt" id="shop"><span id="money"></span></div>
+    <div class="row"><button id="water" style="flex:1" aria-pressed="false">Remplir la gourde</button></div>
+    <div class="row"><button class="main" id="sleepBtn">Aller dormir</button></div>
+    <div class="row"><button id="leave" style="flex:1">Retour au vestiaire</button></div>
+  </section>
+  <div id="energy" hidden>Énergie <meter id="nrj" min="0" max="100" low="25" high="60" optimum="90"></meter><b id="nrjv"></b></div>
+  <div id="gauge"><div id="zone"></div><div id="cur"></div></div>
+  <div class="row col" id="exos" hidden>
+    <button data-x="squat">Squat : jambes</button>
+    <button data-x="pull">Tirage : dos</button>
+    <button data-x="press">Développé militaire : épaules</button>
+  </div>
+  <div class="row" id="pick" hidden>
+    <button data-d="-5">−5</button><button data-d="-1">−1</button>
+    <div class="big" id="weight"></div>
+    <button data-d="1">+1</button><button data-d="5">+5</button>
+  </div>
+  <div class="row opt" id="reps" hidden><span>Répétitions</span><button data-n="8">8</button><button data-n="5">5</button><button data-n="2">2</button></div>
+  <div class="row" id="actRow" hidden><button class="main" id="act"></button></div>
+  <div class="row" id="after" hidden><button id="chW" style="flex:1">Changer la charge</button><button id="chX" style="flex:1">Changer d'exercice</button></div>
+  <div class="row" id="backRow" hidden><button id="back" style="flex:1">Retour au vestiaire</button></div>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const ctx=$('cv').getContext('2d');
+let lift,attempts,weight,min,state,t,g,dir,zone,x,v,peak,anim,lamps;
+let depth=0,brake=.2,testing=false,screen='create',exo,nreps=5,cur,sess,cleaned=0,cleanRecord=false;
+const SKINS=['#f6d3bd','#e8b592','#c98e65','#9a623f','#6b412a'];
+const HAIRS=['#1c1412','#5a3420','#c98a2e','#f0d478','#b5452a','#e56fb0','#4d8fe0'];
+const SUITS=['#d7373f','#2563c9','#2e9e5b','#8e4bc4','#ff7a1a','#222a36'];
+const STYLES={court:'Court',long:'Long',queue:'Queue de cheval',chignon:'Chignon',boucle:'Bouclé',rase:'Rasé'};
+const fresh=()=>({made:false,name:'',sex:'g',skin:SKINS[1],hair:HAIRS[1],style:'court',suit:SUITS[0],xp:{squat:0,pull:0,press:0},rec:{snatch:0,clean:0,cj:0,total:0},energy:100,day:1,bw:0,moral:50,meal:false,done:0,tested:0,stretch:false,video:false,money:0,items:[],focus:false});
+let S=fresh();
+try{const d=JSON.parse(localStorage.getItem('haltero-perso'));if(d&&d.xp)S={...S,...d,rec:{...S.rec,total:d.record||0,...d.rec}}}catch(e){}
+const keep=()=>{try{localStorage.setItem('haltero-perso',JSON.stringify(S))}catch(e){}};
+
+// force : 4 points d'expérience par niveau, 20 niveaux par exercice
+const XP=4,MAX=20;
+const lvl=k=>Math.min(MAX,Math.floor(S.xp[k]/XP));
+const barKg=()=>S.sex==='f'?15:20;
+// sans entraînement, le maxi est la barre à vide
+const maxes=()=>{const c=S.sex==='f'?.7:1,b=barKg(),s=lvl('squat'),p=lvl('pull'),d=lvl('press');
+  return{snatch:Math.round(b+(4*p+2*s+.5*d)*c),cj:Math.round(b+(4*s+2*p+2*d)*c)}};
+const RECS={snatch:'Arraché',clean:'Épaulé',cj:'Épaulé-jeté',total:'Total'};
+const best=k=>Math.max(S.rec[k],barKg()*(k==='total'?2:1));
+let beaten=new Set();
+function mark_(k,w){if(w<=best(k))return false;S.rec[k]=w;beaten.add(k);keep();return true}
+const bw=()=>S.bw||(S.sex==='f'?60:75);
+// arraché au-delà du poids de corps : toute l'expérience compte moitié
+const slow=()=>maxes().snatch>bw()?.5:1;
+const gain=(k,n)=>{const g_=n*slow()*(S.meal?1.25:1);S.xp[k]=Math.min(MAX*XP,S.xp[k]+g_);return g_};
+const untilComp=()=>(7-S.day%7)%7;
+const muscle=()=>(lvl('squat')+lvl('pull')+lvl('press'))/(3*MAX);
+const isSnatch=()=>lift<3;
+// au-delà de l'estimation, la difficulté monte ; l'écart est adouci pour les petites charges
+const ratio=()=>{const m=maxes()[isSnatch()?'snatch':'cj'];return weight<=m?weight/m:1+(weight-m)/Math.max(m,60)};
+
+// poses : écartement pieds, genoux, hauteur genoux, hanches, épaules, barre, coudes
+const P=(f,kx,ky,h,s,b,e=0)=>({f,kx,ky,h,s,b,e});
+const POSE={
+  start:P(40,66,52,68,122,38), pull:P(36,38,72,128,205,138,34),
+  catchS:P(72,98,58,55,122,222), standS:P(46,42,72,130,208,310),
+  catchC:P(72,98,58,55,122,122,30), rack:P(40,36,72,130,208,208,30),
+  dip:P(42,58,62,108,186,186,30), jerk:P(74,72,64,112,188,292),
+  stand:P(36,34,72,130,208,62), back:P(52,48,72,130,208,208,34),
+  deep:P(62,100,62,62,132,132,34), hinge:P(40,56,62,100,160,52), tall:P(36,34,72,130,208,126,20),
+  front:P(36,34,72,130,208,206,30), over:P(36,34,72,130,208,310)
+};
+let pose={...POSE.start}, queue=[];
+function go(...names){queue=names.map(n=>({to:POSE[n],d:.28}));anim=null}
+const EXO={
+  squat:{name:'Squat',from:'back',to:['deep','back'],tip:'Descendez et remontez'},
+  pull:{name:'Tirage',from:'hinge',to:['tall','hinge'],tip:'Tirez'},
+  press:{name:'Développé militaire',from:'front',to:['over','front'],tip:'Poussez'}
+};
+
+function plates(w){
+  let side=(w-barKg()-(w>=barKg()+5?5:0))/2;const out=[];
+  for(const [kg,c,h,wd] of [[25,'#d7373f',76,15],[20,'#2563c9',76,13],[15,'#f2c230',76,11],[10,'#2e9e5b',76,9],[5,'#e8ecf2',48,8],[2.5,'#d7373f',38,7],[2,'#2563c9',34,6],[1.5,'#f2c230',30,6],[1,'#2e9e5b',26,5],[.5,'#e8ecf2',22,4]])
+    while(side>=kg-.001){out.push({c,h,wd});side-=kg}
+  return out;
+}
+function line(pts,w,c){ctx.strokeStyle=c;ctx.lineWidth=w;ctx.beginPath();pts.forEach((p,i)=>ctx[i?'lineTo':'moveTo'](...p));ctx.stroke()}
+function disc(x,y,r,c){ctx.fillStyle=c;ctx.beginPath();ctx.arc(x,y,r,0,7);ctx.fill()}
+function hairBack(x,y){
+  ctx.fillStyle=S.hair;
+  if(S.style==='long'){ctx.beginPath();ctx.roundRect(x-24,y-18,48,62,20);ctx.fill()}
+  if(S.style==='queue'){line([[x+8,y-14],[x+32,y-4],[x+30,y+32]],14,S.hair)}
+  if(S.style==='chignon')disc(x,y-24,11,S.hair);
+  if(S.style==='boucle')for(let a=0;a<12;a++)disc(x+21*Math.cos(a*Math.PI/6),y-4+21*Math.sin(a*Math.PI/6),9,S.hair);
+}
+function head(x,y){
+  disc(x,y,18,S.skin);
+  ctx.fillStyle=S.hair;ctx.beginPath();
+  if(S.style==='rase'){ctx.globalAlpha=.55;ctx.arc(x,y,18,Math.PI*1.12,Math.PI*1.88);ctx.fill();ctx.globalAlpha=1}
+  else{ctx.arc(x,y,19.5,Math.PI*.98,Math.PI*2.02);ctx.quadraticCurveTo(x,y-13,x-19.5,y+1);ctx.fill()}
+  const effort=['charge','under','jerk','lock','move','down','up','anim'].includes(state);
+  disc(x-6,y+1,2.2,'#161014');disc(x+6,y+1,2.2,'#161014');
+  if(effort)line([[x-5,y+9],[x+5,y+9]],2.5,'#5d1f1f');
+  else{ctx.strokeStyle='#7a2f2f';ctx.lineWidth=2;ctx.beginPath();ctx.arc(x,y+6,5,.25,Math.PI-.25);ctx.stroke()}
+  if(S.sex==='f'){line([[x-9,y-3],[x-6,y-2]],1.5,'#161014');line([[x+9,y-3],[x+6,y-2]],1.5,'#161014')}
+}
+function rect(x,y,w,h,c){ctx.fillStyle=c;ctx.fillRect(x,y,w,h)}
+function decor(place,F){
+  if(place==='house'){
+    rect(0,0,560,F,'#6b4a43');rect(0,F,560,400-F,'#8b5e3c');
+    rect(34,70,116,104,'#e9d8c4');rect(40,76,104,92,'#1d2447');disc(118,100,13,'#f6efc9');disc(112,96,11,'#1d2447');rect(90,76,4,92,'#e9d8c4');
+    rect(402,262,136,70,'#b4553f');rect(390,292,160,52,'#c9664c');rect(402,344,10,18,'#3a241d');rect(528,344,10,18,'#3a241d');
+    rect(470,92,4,130,'#3a241d');ctx.fillStyle='#ffd591';ctx.beginPath();ctx.moveTo(452,92);ctx.lineTo(492,92);ctx.lineTo(505,128);ctx.lineTo(439,128);ctx.fill();
+  }else if(place==='gym'){
+    rect(0,0,560,F,'#3f443c');
+    for(let y=0;y<F;y+=28)for(let x=(y/28%2)*-28;x<560;x+=56)rect(x+1,y+1,54,26,'#484e44');
+    for(const x of [52,500]){rect(x-22,90,7,F-90,'#15180f');rect(x+15,90,7,F-90,'#15180f');for(let y=110;y<300;y+=40)rect(x-22,y,44,5,'#15180f')}
+    [['#d7373f',30],['#2563c9',26],['#f2c230',22]].forEach(([c,r],i)=>{disc(112,140+i*62,r,c);disc(112,140+i*62,6,'#22261f')});
+    rect(0,F,560,400-F,'#1b1d1a');
+  }else if(place==='comp'){
+    rect(0,0,560,F,'#11142b');
+    for(const x of [110,450]){ctx.fillStyle='rgba(255,246,200,.10)';ctx.beginPath();ctx.moveTo(x-12,0);ctx.lineTo(x+12,0);ctx.lineTo(x+(x<280?190:-90),F);ctx.lineTo(x+(x<280?90:-190),F);ctx.fill();rect(x-16,0,32,8,'#fff6c8')}
+    for(let row=0;row<3;row++)for(let i=0;i<19;i++){const x=i*32+(row%2)*16,y=250+row*30;disc(x,y,9,['#262b4d','#2d3359','#353b66'][row]);rect(x-13,y+9,26,22,['#262b4d','#2d3359','#353b66'][row])}
+    rect(0,F-16,560,16,'#8c1d2c');rect(0,F,560,400-F,'#2b2f45');rect(40,F,480,16,'#b98b55');rect(150,F,260,16,'#d3a86f');
+  }else{
+    rect(0,0,560,F,'#1a2230');
+    for(const x of [24,92,400,468]){rect(x,110,66,F-110,'#2f4a63');rect(x+10,124,46,5,'#1a2230');rect(x+10,136,46,5,'#1a2230');disc(x+54,240,4,'#c4ccd8')}
+    rect(0,F,560,400-F,'#3a4152');
+  }
+}
+function draw(){
+  const p=pose,cx=280,F=362,Y=y=>F-y,f=S.sex==='f',m=muscle();
+  const barbell=screen==='gym'||screen==='comp';
+  const grip=screen==='gym'?(exo==='pull'?78:60):isSnatch()?108:52;
+  const k=Math.sqrt(bw()/(f?60:75));
+  const sw=((f?23:28)+13*m)*k,hw=(f?23:19)*k,waist=((f?15:20)+4*m)*k,arm=((f?8:10)+10*m)*k,leg=((f?14:15)+11*m)*k;
+  ctx.clearRect(0,0,560,400);ctx.lineCap=ctx.lineJoin='round';
+  const place=testing&&screen==='comp'?'gym':screen,look=place==='house'?'pj':place==='gym'?'gym':'comp',PJ='#8e9fd6';
+  decor(place,F);
+  const tilt=0;
+  const bar=dx=>Y(p.b)+tilt*dx/200;
+  const hy=Y(p.s+27),behind=screen==='gym'&&exo==='squat';
+  hairBack(cx,hy);
+  for(const s of [-1,1]){
+    const hip=[cx+s*(hw-6),Y(p.h)],knee=[cx+s*p.kx,Y(p.ky)],foot=[cx+s*p.f,F-4];
+    line([hip,knee],leg+4,S.skin);line([knee,foot],leg-2,S.skin);
+    const half=[(hip[0]+knee[0])/2,(hip[1]+knee[1])/2];
+    if(look==='pj'){line([hip,knee],leg+9,PJ);line([knee,foot],leg+4,PJ)}
+    else line([hip,half],leg+7,look==='gym'?'#20242c':S.suit);
+    line([[foot[0]-7,foot[1]],[foot[0]+7,foot[1]]],look==='pj'?14:10,look==='pj'?'#f08fa0':look==='gym'?'#ffb52e':'#eef2f7');
+  }
+  const mid=(p.s+p.h)/2;
+  ctx.fillStyle=look==='pj'?PJ:S.suit;ctx.beginPath();
+  [[-sw,p.s],[sw,p.s],[waist,mid-8],[hw,p.h-8],[-hw,p.h-8],[-waist,mid-8]].forEach(([a,b],i)=>ctx[i?'lineTo':'moveTo'](cx+a,Y(b)));ctx.fill();
+  if(look==='comp')line([[cx-waist,Y(mid-16)],[cx+waist,Y(mid-16)]],11,'#4a2f1d');
+  if(look==='gym')line([[cx-hw+3,Y(p.h)],[cx+hw-3,Y(p.h)]],14,'#20242c');
+  if(look==='pj')for(const [dx,dy] of [[-10,-20],[9,-34],[-4,-48],[12,-14]])disc(cx+dx,Y(p.s+dy),3,'#f4f1ff');
+  line([[cx,Y(p.s)],[cx,Y(p.s+12)]],12+8*m,S.skin);
+  const drawBar=()=>{
+    line([[cx-205,bar(-205)],[cx+205,bar(205)]],f?6:7,'#c4ccd8');
+    for(const s of [-1,1]){
+      let off=136;
+      for(const q of plates(weight)){const px=s>0?cx+off:cx-off-q.wd;ctx.fillStyle=q.c;ctx.fillRect(px,bar(s*off)-q.h/2,q.wd-1,q.h);off+=q.wd}
+      if(weight>=barKg()+5){ctx.fillStyle='#c4ccd8';ctx.fillRect(s>0?cx+off:cx-off-8,bar(s*off)-10,8,20)}
+    }
+  };
+  if(barbell&&behind)drawBar();
+  head(cx,hy);
+  if(barbell&&!behind)drawBar();
+  for(const s of [-1,1]){
+    const sh=[cx+s*(sw-3),Y(p.s-7)];
+    const hd=barbell?[cx+s*grip,bar(s*grip)]:[cx+s*(sw+18),Y(p.h-4)];
+    const el=barbell?[(sh[0]+hd[0])/2+s*p.e,(sh[1]+hd[1])/2+p.e*.3]:[cx+s*(sw+16),Y(mid)];
+    line([sh,el],arm+2+4*m,S.skin);line([el,hd],arm,S.skin);
+    disc(sh[0],sh[1],arm*.7+3*m,S.skin);
+    if(look==='pj'){line([sh,el],arm+7+4*m,PJ);line([el,[el[0]+(hd[0]-el[0])*.82,el[1]+(hd[1]-el[1])*.82]],arm+5,PJ)}
+    if(look==='gym'){line([sh,[(sh[0]+el[0])/2,(sh[1]+el[1])/2]],arm+8+4*m,S.suit)}
+  }
+  ctx.fillStyle='#fff';ctx.font='600 22px Barlow,sans-serif';ctx.textAlign='right';
+  if(S.name)ctx.fillText(S.name,540,34);
+  if(lamps)lamps.forEach((ok,i)=>disc(30+i*30,30,11,ok?'#fff':'#e5484d'));
+}
+
+function board(){
+  const b=$('board');b.querySelectorAll('.cell').forEach(e=>e.remove());
+  for(let i=0;i<6;i++){const d=document.createElement('div'),a=attempts[i];d.className='cell'+(a?a.ok?' ok':' ko':i===lift?' now':'');d.textContent=a?a.w:'–';b.append(d)}
+  const top=s=>Math.max(0,...attempts.slice(s,s+3).filter(a=>a.ok).map(a=>a.w));
+  const tot=top(0)&&top(3)?top(0)+top(3):0;
+  $('total').textContent=tot?tot+' kg':'–';
+  $('record').textContent=['snatch','clean','cj','total'].map(k=>RECS[k].toLowerCase()+' '+best(k)).join(' · ');
+  return tot;
+}
+function ui(){
+  document.body.dataset.place={house:'house',gym:'gym',comp:testing?'gym':'comp'}[screen]||'';
+  const comp=screen==='comp',gym=screen==='gym';
+  $('h1').textContent={create:'Créez votre athlète',home:'Vestiaire',gym:'Salle d\'entraînement',comp:testing?'Test à J-4':'Plateau',house:'À la maison'}[screen];
+  $('compTop').hidden=!comp;$('create').hidden=screen!=='create';$('home').hidden=screen!=='home';
+  $('exos').hidden=!(gym&&state==='choose');
+  $('backRow').hidden=!(gym||comp);
+  $('bwv').textContent=bw()+' kg';
+  const played=S.done===S.day;
+  $('house').hidden=screen!=='house';
+  $('toComp').disabled=untilComp()>0||played;
+  $('toComp').textContent=played?'Compétition terminée':untilComp()?'Compétition dans '+untilComp()+' jour'+(untilComp()>1?'s':''):'Aller sur le plateau (jour J)';
+  $('title').textContent=lift<6?(isSnatch()?'Arraché ':'Épaulé-jeté ')+(lift%3+1)+'/3':'terminé';
+  $('weight').textContent=weight+' kg';
+  $('toTest').hidden=!(untilComp()===4&&S.tested!==S.day);
+  $('pick').hidden=!(comp&&!testing&&state==='pick'||gym&&state==='setup');
+  $('reps').hidden=!(gym&&state==='setup');$('after').hidden=!(gym&&state==='done');
+  $('energy').hidden=!(gym||screen==='home');$('nrj').value=S.energy;$('nrjv').textContent=Math.round(S.energy)+' %';
+  document.querySelectorAll('[data-n]').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.n===nreps));
+  $('back').textContent=gym?'Finir la séance':'Retour au vestiaire';
+  $('actRow').hidden=!(comp||gym)||state==='choose';
+  $('act').disabled=['move','judge','anim'].includes(state);
+  $('act').textContent={pick:'Charger la barre',ready:'Maintenir pour tirer',charge:'Relâcher dans le vert',under:'Passer sous la barre !',jerk:'Jeter !',move:'…',judge:'Les arbitres jugent…',next:lift<6?'Essai suivant':'Retour au vestiaire',down:exo==='press'?'Freiner !':'Stop en bas !',up:'Pousser ! Pousser !',rep:{squat:'Descendre',pull:'Tirer !',press:'Pousser !'}[exo],lock:'Verrouiller !',anim:'…',setup:'Commencer la série',done:'Refaire la même série'}[state]||'';
+  const g_=['ready','charge','under','jerk','lock','rep','down','up','anim'].includes(state);
+  $('gauge').hidden=!(comp||gym);
+  $('gauge').style.visibility=g_?'visible':'hidden';
+}
+const say=s=>$('msg').textContent=s;
+function setZone(center,width){zone=[center-width/2,center+width/2];$('zone').style.left=zone[0]*100+'%';$('zone').style.width=width*100+'%'}
+// le moral élargit ou resserre la zone en compétition
+const width=()=>{const r=ratio(),w=r<=.9?.24:r<=1?.24-(r-.9)*.6:.18-.6*(r-1);return Math.max(.02,w+(S.moral-50)*.0006+(S.focus?.02:0))};
+const cursor=p=>$('cur').style.left=Math.max(0,Math.min(1,p))*100+'%';
+
+function reset(){state='idle';lamps=null;queue=[];anim=null;lift=0;attempts=[];weight=barKg()}
+function home(){
+  screen='home';reset();pose={...POSE.standS,b:0};
+  const m=maxes();
+  $('levels').innerHTML=Object.keys(EXO).map(k=>'<div><span>'+EXO[k].name+'</span><b>niveau '+lvl(k)+(lvl(k)<MAX?' · '+fmt(S.xp[k]%XP)+'/'+XP+' exp':' (max)')+'</b></div>').join('')
+    +'<div><span>Moral</span><b>'+S.moral+' / 100</b></div>'
+    +(S.meal?'<div><span>Bien nourri aujourd\'hui</span><b>expérience +25 %</b></div>':'')
+    +(S.stretch?'<div><span>Étiré</span><b>zone verte élargie à la salle</b></div>':'')
+    +(S.video?'<div><span>Technique révisée</span><b>curseur ralenti à la salle</b></div>':'')
+    +(S.focus?'<div><span>Concentré</span><b>zone verte élargie sur le plateau</b></div>':'')
+    +'<div><span>Argent</span><b>'+S.money+' €</b></div>'
+    +'<div><span>Poids de corps</span><b>'+bw()+' kg</b></div>'
+    +(slow()<1?'<div><span>Arraché au-delà du poids de corps</span><b>expérience ÷ 2</b></div>':'')
+    +'<div><span>Estimation arraché</span><b>'+m.snatch+' kg</b></div><div><span>Estimation épaulé-jeté</span><b>'+m.cj+' kg</b></div>'
+    +Object.keys(RECS).map(k=>'<div><span>Record '+RECS[k].toLowerCase()+'</span><b>'+best(k)+' kg</b></div>').join('');
+  $('reset').textContent='Recommencer à zéro';
+  say('Jour '+S.day+(untilComp()?untilComp()===4&&S.tested!==S.day?' : test des maxis (J-4)':'':' : compétition')+'. '+(S.name||'Votre athlète')+' est au vestiaire. Entraînez-vous pour soulever plus lourd.');ui();
+}
+const STEPS=[.8,.87,.93];
+const testW=i=>Math.max(barKg(),Math.round(maxes()[i<3?'snatch':'cj']*STEPS[i%3]));
+function newTest(){newGame();testing=true;toPick()}
+const opening=k=>Math.max(barKg(),Math.round(maxes()[k]*.9));
+function newGame(){testing=false;screen='comp';reset();beaten=new Set();min=barKg();weight=opening('snatch');toPick()}
+function toPick(){if(testing)weight=testW(lift);state='pick';cleaned=0;lamps=null;queue=[];anim=null;pose={...POSE.start};board();ui();say(testing?'Test à J-4 : '+weight+' kg, soit '+Math.round(STEPS[lift%3]*100)+' % de votre maxi.':'Barre de '+barKg()+' kg. Choisissez la charge ('+min+' kg minimum). Votre maxi estimé : '+maxes()[isSnatch()?'snatch':'cj']+' kg.')}
+// maxi de chaque mouvement de musculation, tiré de la force actuelle
+const gymMax=k=>{const bb=barKg(),gain=maxes().cj-bb,[f,g_]={squat:[1.5,1.25],pull:[1.4,1.15],press:[1.2,.6]}[k];return Math.round(bb*f+gain*g_)};
+const intensity=()=>{const m=gymMax(exo);return weight<=m?weight/m:1+(weight-m)/Math.max(m,60)};
+const repXp=i=>i<.6?.15:i<.75?.3:i<.9?.5:.8;
+const repCost=i=>(2+4*i*i)*(has('belt')?.8:1);
+const has=k=>S.items.includes(k),calm=()=>S.video?.8:1;
+const fmt=n=>String(Math.round(n*10)/10).replace('.',',');
+function toGym(){
+  screen='gym';reset();exo=null;sess={sets:0,tonnage:0,top:null,xp:0,warm:{},m0:maxes()};pose={...POSE.standS,b:0};chooseExo();
+}
+function chooseExo(){
+  state='choose';exo=null;pose={...POSE.standS,b:0};weight=barKg();
+  say(S.energy<=0?'Vous êtes épuisé. Rentrez à la maison depuis le vestiaire.':'Choisissez un exercice. Une série légère d\'abord vous échauffe et facilite les lourdes.');ui();
+}
+function startExo(k){
+  if(S.energy<=0)return;
+  exo=k;weight=Math.max(barKg(),Math.round(gymMax(k)*.65));setup();
+}
+function setup(){
+  state='setup';queue=[];anim=null;pose={...POSE[EXO[exo].from]};preview();ui();
+}
+function preview(){
+  const i=intensity(),m=gymMax(exo);
+  say(EXO[exo].name+' : maxi estimé '+m+' kg. Charge à '+Math.round(weight/m*100)+' %. '
+    +(i<.7?'Léger : bon pour s\'échauffer, peu d\'expérience.':i<.9?'Travail : bon rapport entre effort et progrès.':'Lourd : beaucoup d\'expérience, mais un échec arrête la série.'));
+}
+function startSet(){
+  if(S.energy<=0)return chooseExo();
+  cur={reps:0,good:0,xp:0,i:intensity()};nextRep();
+}
+function nextRep(){
+  state='rep';g=0;dir=1;pose={...POSE[EXO[exo].from]};
+  const i=cur.i,bonus=(sess.warm[exo]?.03:0)+(S.stretch?.03:0)+(exo==='squat'&&has('shoes')?.03:0);
+  setZone(.25+Math.random()*.5,Math.max(.04,(i<=.7?.26:i<=1?.26-(i-.7)*.47:.12-.6*(i-1))+bonus));
+  if(exo!=='pull'){g=0;brake=Math.min(.3,zone[1]-zone[0]+.04);exo==='squat'?setZone(.8,brake):setZone(.94,.12);cursor(0)}
+  say(EXO[exo].name+' '+weight+' kg, répétition '+(cur.reps+1)+'/'+nreps+(sess.warm[exo]?' (échauffé)':'')+{squat:'. Appuyez pour descendre.',press:'. Appuyez vite pour pousser la barre.',pull:'. Appuyez dans le vert.'}[exo]);ui();
+}
+// squat : on freine la descente puis on pousse ; développé : on pousse puis on freine la descente
+const mix=(to,p)=>{const a=POSE[EXO[exo].from],b=POSE[to];for(const k in a)pose[k]=a[k]+(b[k]-a[k])*p};
+function startDown(){state='down';g=0;setZone(.8,brake);cursor(0)}
+function startUp(){state='up';t=0;g=0;setZone(.94,.12);cursor(0)}
+function push(){g=Math.min(1,g+1/Math.round(exo==='squat'?3+4*cur.i:2+3*cur.i))}
+function twoPhase(){
+  if(exo==='squat'){
+    if(state==='rep'){startDown();say('Descente… Appuyez quand le curseur est dans le vert.');ui()}
+    else if(state==='down'){
+      if(!inZone())return finishRep(false,'Pas assez profond.');
+      depth=g;startUp();say('Remontez ! Appuyez vite, plusieurs fois.');ui();
+    }else{push();if(g>=1)finishRep(true)}
+  }else{
+    if(state==='down')return finishRep(inZone(),inZone()?'':'Réception trop haute.');
+    if(state==='rep'){startUp();ui()}
+    push();if(g>=1){startDown();say('Bras tendus ! Freinez la descente : appuyez quand le curseur est dans le vert.');ui()}
+  }
+}
+function finishRep(ok,why){
+  const e=EXO[exo];
+  cur.reps++;S.energy=Math.max(0,S.energy-repCost(cur.i));
+  if(ok){
+    cur.good++;cur.xp+=repXp(cur.i);sess.tonnage+=weight;
+    if(!sess.top||weight>sess.top.w)sess.top={w:weight,name:e.name};
+  }
+  cur.failed=!ok&&cur.i>=.9;
+  if(exo!=='pull')go(e.from);else if(ok){go(...e.to);queue.forEach(q=>q.d=.7)}
+  state='anim';t=0;say(ok?'Belle répétition !':(why?why+' ':'')+(cur.failed?'Échec : la série s\'arrête là.':'Répétition manquée.'));ui();
+}
+const over=()=>cur.reps>=nreps||cur.failed||S.energy<=0;
+function endSet(){
+  const before=lvl(exo),got=gain(exo,cur.xp);keep();
+  sess.sets++;sess.xp+=got;if(cur.i<=.7&&cur.good>=Math.min(5,nreps))sess.warm[exo]=true;
+  if(S.energy<=0)return finishSession('Vous êtes épuisé.');
+  state='done';
+  say('Série '+sess.sets+' : '+cur.good+'/'+nreps+' à '+weight+' kg, +'+fmt(got)+' exp.'+(lvl(exo)>before?' '+EXO[exo].name+' passe au niveau '+lvl(exo)+' !':''));ui();
+}
+function finishSession(why){
+  const m=maxes(),m0=sess.m0,n=sess.sets;
+  const bilan=n?'Bilan : '+n+' série'+(n>1?'s':'')+', '+sess.tonnage+' kg soulevés au total'
+    +(sess.top?', plus lourde charge '+sess.top.w+' kg ('+sess.top.name.toLowerCase()+')':'')+', +'+fmt(sess.xp)+' exp. Arraché estimé '+m0.snatch+' → '+m.snatch+' kg, épaulé-jeté '+m0.cj+' → '+m.cj+' kg.':'';
+  home();if(n||why)say([why,bilan].filter(Boolean).join(' '));scrollTo(0,0);
+}
+function timing(s,msg){state=s;t=0;g=0;dir=1;setZone(.25+Math.random()*.5,width());say(msg);ui()}
+function inZone(){return g>=zone[0]&&g<=zone[1]}
+function startLock(){timing('lock','Barre au-dessus de la tête ! Appuyez dans le vert pour la verrouiller.')}
+function judge(ok,why){
+  state='judge';t=0;
+  if(!ok)go('start');
+  const shaky=ok&&peak>.8;peak=0;
+  lamps=testing?null:ok?[true,true,!shaky]:[false,false,false];
+  if(testing)S.energy=Math.max(0,S.energy-6);
+  attempts[lift]={w:weight,ok};
+  say(testing?(ok?'Barre réussie !':'Barre manquée : '+why):ok?(shaky?'Essai validé, 2 lampes blanches. C\'était juste !':'Essai validé, 3 lampes blanches !'):'Essai manqué : '+why);
+  min=ok?weight+1:weight;lift++;
+  const i=lift-1;
+  if(!testing&&ok&&mark_(i<3?'snatch':'cj',weight))say($('msg').textContent+' Nouveau record '+(i<3?'à l\'arraché':'à l\'épaulé-jeté')+' !');
+  if(!testing&&!ok&&i>=3&&cleaned===weight)say($('msg').textContent+' Mais l\'épaulé à '+weight+' kg est réussi'+(cleanRecord?' : nouveau record !':'.'));
+  const tot=board();
+  if(lift===6)testing?finishTest():finish(tot);
+  board();ui();
+}
+// bilan du test : 1 point d'expérience par barre réussie, les records ne comptent qu'en compétition
+function finishTest(){
+  const top=a=>Math.max(0,...a.filter(q=>q.ok).map(q=>q.w)),sn=top(attempts.slice(0,3)),cj=top(attempts.slice(3));
+  const n=attempts.filter(a=>a.ok).length;let got=0;const keys=Object.keys(S.xp);
+  for(let j=0;j<n;j++)got+=gain(keys.reduce((a,b)=>S.xp[b]<S.xp[a]?b:a),1);
+  S.tested=S.day;keep();
+  say('Test terminé : '+n+'/6 barres. Arraché '+(sn?sn+' kg':'non réussi')+', épaulé-jeté '+(cj?cj+' kg':'non réussi')+'. +'+fmt(got)+' exp. '+(n>=5?'Vous êtes prêt pour la compétition.':n>=3?'Ouvrez prudemment le jour J.':'Choisissez des charges plus légères le jour J.'));
+}
+// expérience de compétition : participation, essais validés, records battus
+function finish(tot){
+  if(tot)mark_('total',tot);
+  const valid=attempts.filter(a=>a.ok).length,pts=3+valid+3*beaten.size;
+  const m0=maxes(),keys=Object.keys(S.xp);let got=0;
+  for(let n=0;n<pts;n++){const k=keys.reduce((a,b)=>S.xp[b]<S.xp[a]?b:a);got+=gain(k,1)}
+  S.done=S.day;keep();const m1=maxes();
+  say($('msg').textContent+(tot?' Total : '+tot+' kg.':' Pas de total.')+' Compétition : +'+fmt(got)+' exp ('+valid+' essais validés, '+beaten.size+' record'+(beaten.size>1?'s':'')+' battu'+(beaten.size>1?'s':'')+').'
+    +(m1.snatch>m0.snatch||m1.cj>m0.cj?' Estimations : arraché '+m1.snatch+' kg, épaulé-jeté '+m1.cj+' kg.':''));
+}
+function press(){
+  if(['rep','down','up'].includes(state)&&exo!=='pull'&&screen==='gym')twoPhase();
+  else if(state==='rep')finishRep(inZone());
+  else if(state==='setup'||state==='done')startSet();
+  else if(state==='pick'){state='ready';setZone(.6+Math.random()*.2,width());g=0;cursor(0);say('Maintenez le bouton (ou Espace), puis relâchez quand le curseur est dans le vert.');ui()}
+  else if(state==='ready'){state='charge';g=0;ui()}
+  else if(state==='under'){
+    if(!inZone())return judge(false,'passage sous la barre mal synchronisé.');
+    if(isSnatch()){state='move';go('catchS','standS');t=0;ui();say('Barre attrapée, on se relève !')}
+    else{state='move';go('catchC','rack');t=0;ui();say('Épaulé réussi, on se relève…')}
+  }
+  else if(state==='lock'){
+    if(!inZone())return judge(false,'verrouillage manqué.');
+    peak=Math.abs(g-(zone[0]+zone[1])/2)/((zone[1]-zone[0])/2);judge(true);
+  }
+  else if(state==='jerk'){
+    if(!inZone())return judge(false,'jeté mal synchronisé.');
+    go('dip','jerk','standS');state='move';t=0;ui();
+  }
+  else if(state==='next'){if(lift>=6)return home();if(lift===3){min=barKg();weight=opening('cj')}else weight=Math.max(min,weight);toPick()}
+}
+function release(){
+  if(state!=='charge')return;
+  if(!inZone())return judge(false,g<zone[0]?'tirage trop faible.':'tirage trop fort, la barre part en arrière.');
+  go('pull');timing('under','Touchez quand le curseur est dans le vert.');
+}
+
+let last=performance.now();
+function loop(now){
+  const dt=Math.min(.05,(now-last)/1000);last=now;
+  if(!anim&&queue.length)anim={...queue.shift(),from:{...pose},t:0};
+  if(anim){anim.t+=dt;const k=Math.min(1,anim.t/anim.d),e=k*k*(3-2*k);for(const key in anim.to)pose[key]=anim.from[key]+(anim.to[key]-anim.from[key])*e;if(k===1)anim=null}
+  const r=ratio();
+  if(state==='charge'){g+=dt*(.5+.4*r);cursor(g);if(g>=1)judge(false,'tirage trop fort, la barre part en arrière.')}
+  else if(['under','jerk','lock'].includes(state)){
+    t+=dt;g+=dir*dt*(.6+.7*r);if(g>1){g=1;dir=-1}if(g<0){g=0;dir=1}cursor(g);
+    if(t>4)judge(false,'trop tard, la barre est retombée.');
+  }else if(state==='move'){
+    t+=dt;
+    if(!anim&&!queue.length&&t>.9){
+      // après l'épaulé vient le jeté ; sinon on stabilise au-dessus de la tête
+      if(!isSnatch()&&pose.b<250){
+        cleaned=weight;cleanRecord=!testing&&mark_('clean',weight);board();
+        timing('jerk',(cleanRecord?'Record à l\'épaulé : '+weight+' kg ! ':'Barre aux épaules. ')+'Lancez le jeté dans le vert !');
+      }else startLock();
+    }
+  }else if(state==='down'){
+    g+=dt*(.5+.25*cur.i)*calm();cursor(g);exo==='squat'?mix('deep',Math.min(1,g)):mix('over',Math.max(0,1-g));
+    if(g>=1)finishRep(false,exo==='squat'?'Descendu trop bas, la barre vous écrase.':'La barre retombe trop vite sur les épaules.');
+  }else if(state==='up'){
+    t+=dt;g=Math.max(0,g-dt*.07*cur.i);cursor(g);exo==='squat'?mix('deep',Math.min(1,depth)*(1-g)):mix('over',g);
+    if(t>3.5)finishRep(false,exo==='squat'?'Vous n\'avez pas réussi à remonter.':'Vous n\'avez pas réussi à tendre les bras.');
+  }else if(state==='rep'&&exo==='pull'){
+    g+=dir*dt*(.6+.3*cur.i+.03*cur.reps)*calm();if(g>1){g=1;dir=-1}if(g<0){g=0;dir=1}cursor(g);
+  }else if(state==='anim'){
+    t+=dt;if(!anim&&!queue.length&&t>.6)over()?endSet():nextRep();
+  }else if(state==='judge'){t+=dt;if(t>1){state='next';ui()}}
+  draw();requestAnimationFrame(loop);
+}
+
+function hold(el,down,up){
+  el.addEventListener('pointerdown',e=>{if(e.button)return;e.preventDefault();try{el.setPointerCapture(e.pointerId)}catch(_){}down()});
+  if(up){el.addEventListener('pointerup',up);el.addEventListener('pointercancel',up)}
+  el.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();if(!e.repeat)down()}});
+  if(up)el.addEventListener('keyup',e=>{if(e.key==='Enter')up()});
+}
+hold($('act'),press,release);
+addEventListener('keydown',e=>{
+  if(screen!=='comp'&&screen!=='gym')return;
+  if(e.code==='Space'){if(e.target.tagName==='BUTTON'&&e.target.id!=='act')return;e.preventDefault();if(!e.repeat)press()}
+});
+addEventListener('keyup',e=>{if(e.code==='Space'&&(state==='charge'||e.target.id==='act')){e.preventDefault();release()}});
+addEventListener('blur',release);
+document.querySelectorAll('[data-d]').forEach(b=>b.onclick=()=>{
+  const low=screen==='gym'?barKg():min;weight=Math.max(low,Math.min(260,weight+ +b.dataset.d));if(screen==='gym')preview();ui();
+});
+// création du personnage
+function options(id,key,list){
+  const box=$(id);
+  for(const [val,label,color] of list){
+    const b=document.createElement('button');b.dataset.v=val;
+    if(color){b.className='sw';b.style.background=color;b.setAttribute('aria-label',label)}else b.textContent=label;
+    b.onclick=()=>{S[key]=val;mark();ui()};box.append(b);
+  }
+  box.dataset.key=key;
+}
+function mark(){document.querySelectorAll('.opt[data-key]').forEach(o=>o.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===S[o.dataset.key])))}
+const colors=(a,n)=>a.map((c,i)=>[c,n+' '+(i+1),c]);
+options('o-sex','sex',[['f','Fille'],['g','Garçon']]);
+options('o-skin','skin',colors(SKINS,'Peau'));
+options('o-style','style',Object.entries(STYLES));
+options('o-hair','hair',colors(HAIRS,'Cheveux'));
+options('o-suit','suit',colors(SUITS,'Tenue'));
+function creator(){screen='create';reset();pose={...POSE.standS,b:0};$('name').value=S.name;mark();say('La barre pèse 15 kg pour une fille et 20 kg pour un garçon.');ui()}
+$('name').oninput=()=>S.name=$('name').value.trim();
+document.querySelectorAll('[data-bw]').forEach(b=>b.onclick=()=>{S.bw=Math.max(40,Math.min(150,bw()+ +b.dataset.bw));ui()});
+$('save').onclick=()=>{S.made=true;keep();home();scrollTo(0,0)};
+$('toGym').onclick=()=>{toGym();scrollTo(0,0)};
+$('toTest').onclick=()=>{newTest();scrollTo(0,0)};
+$('toComp').onclick=()=>{newGame();scrollTo(0,0)};
+$('edit').onclick=creator;
+$('back').onclick=()=>{
+  if(screen!=='gym'){
+    // quitter une compétition commencée consomme la journée
+    if(screen==='comp'&&lift>0&&lift<6){if(testing)S.tested=S.day;else S.done=S.day;keep()}
+    return home();
+  }
+  // une série interrompue garde l'expérience déjà gagnée
+  if(cur&&['rep','down','up','anim'].includes(state)){sess.xp+=gain(exo,cur.xp);sess.sets++;keep()}
+  finishSession();
+};
+$('chW').onclick=setup;$('chX').onclick=chooseExo;
+let picks=[],water=false;
+const nightEnergy=()=>Math.min(100,(picks.includes('sleep')?100:has('bed')?85:70)+(picks.includes('bath')?10:0)+(picks.includes('physio')?25:0))-(water?0:10);
+const ITEMS={shoes:[60,'Chaussures','zone plus large au squat'],belt:[90,'Ceinture','20 % de fatigue en moins'],bed:[120,'Bon matelas','85 % d\'énergie même couché tard']};
+function shop(){
+  $('money').textContent='Boutique : vous avez '+S.money+' €';
+  $('shop').querySelectorAll('button').forEach(b=>b.remove());
+  for(const [k,[price,name,what]] of Object.entries(ITEMS)){
+    const b=document.createElement('button');b.style.width='100%';
+    b.textContent=name+(has(k)?' (acheté)':' · '+price+' €')+' : '+what;
+    b.disabled=has(k)||S.money<price;
+    b.onclick=()=>{S.money-=price;if(S.money<20)picks=picks.filter(q=>q!=='physio');S.items=[...S.items,k];keep();evening()};
+    $('shop').append(b);
+  }
+}
+function evening(){
+  document.querySelectorAll('[data-e]').forEach(b=>b.setAttribute('aria-pressed',picks.includes(b.dataset.e)));
+  $('water').setAttribute('aria-pressed',water);$('water').textContent=water?'Gourde remplie':'Remplir la gourde';
+  const p=k=>picks.includes(k);
+  const training=[p('stretch')&&'zone verte élargie',p('video')&&'curseur ralenti'].filter(Boolean).join(', ')||'aucun bonus';
+  $('effects').innerHTML=[['Énergie demain',nightEnergy()+' %'],['Expérience demain',p('meal')?'+25 %':'normale'],['Salle demain',training],['Moral',p('friends')?'+20':'−10'],['Test ou compétition demain',p('focus')?'zone verte élargie':'aucun bonus'],['Argent',(p('work')?30:0)-(p('physio')?20:0)+' €']]
+    .map(([a,b])=>'<div><span>'+a+'</span><b>'+b+'</b></div>').join('');
+  shop();
+  document.querySelector('[data-e=physio]').disabled=S.money<20&&!p('physio');
+  $('sleepBtn').disabled=picks.length<2;
+}
+function house(){screen='house';reset();pose={...POSE.standS,b:0};picks=[];water=false;evening();say('La soirée est courte : vous ne pouvez pas tout faire.');ui();scrollTo(0,0)}
+$('rest').onclick=house;$('leave').onclick=home;
+document.querySelectorAll('[data-e]').forEach(b=>b.onclick=()=>{
+  const k=b.dataset.e;
+  // une troisième activité remplace la plus ancienne
+  picks=picks.includes(k)?picks.filter(p=>p!==k):[...picks,k].slice(-2);evening();
+});
+$('water').onclick=()=>{water=!water;evening()};
+$('sleepBtn').onclick=()=>{
+  S.energy=nightEnergy();S.meal=picks.includes('meal');S.stretch=picks.includes('stretch');S.video=picks.includes('video');
+  S.focus=picks.includes('focus');
+  S.money+=(picks.includes('work')?30:0)-(picks.includes('physio')?20:0);
+  S.moral=Math.max(0,Math.min(100,S.moral+(picks.includes('friends')?20:-10)));S.day++;keep();home();
+  say('Jour '+S.day+'.'+(untilComp()?'':' C\'est le jour de la compétition !')+(untilComp()===4?' Aujourd\'hui, test des maxis (J-4).':'')+(water?'':' Vous avez oublié la gourde.'));scrollTo(0,0);
+};
+document.querySelectorAll('[data-n]').forEach(b=>b.onclick=()=>{nreps=+b.dataset.n;ui()});
+$('reset').onclick=()=>{
+  if($('reset').textContent!=='Confirmer l\'effacement'){$('reset').textContent='Confirmer l\'effacement';return}
+  S=fresh();keep();creator();
+};
+document.querySelectorAll('[data-x]').forEach(b=>b.onclick=()=>startExo(b.dataset.x));
+S.made?home():creator();requestAnimationFrame(loop);
+</script>
+</body>
+</html>
